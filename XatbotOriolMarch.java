@@ -5,7 +5,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Scanner;
-
+ // Link Github: https://github.com/OriolMarch/PE_04_Xatbot_Definitiu_OriolMarch
 public class XatbotOriolMarch {
 
     // Colors ANSI
