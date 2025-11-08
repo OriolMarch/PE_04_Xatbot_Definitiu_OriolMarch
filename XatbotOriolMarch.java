@@ -6,39 +6,35 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Scanner;
 
-
 public class XatbotOriolMarch {
 
-    //  Colors ANSI 
+    // Colors ANSI
     private static final String RESET = "\u001B[0m";
     private static final String NEGRETA = "\u001B[1m";
     private static final String USUARI = "\u001B[36m";   // cian
     private static final String BOT    = "\u001B[32m";   // verd
     private static final String ERR    = "\u001B[31m";   // vermell
     private static final String INFO   = "\u001B[35m";   // magenta
+    private static final String SIST   = "\u001B[33m";   // groc (ABANS ESTAVA NULL!)
 
-    //  Config inicial
-
+    // Config inicial
     private static String API_KEY = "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";
     private static String MODEL = "gpt-3.5-turbo";       
     private static double TEMPERATURA = 0.7;
     private static String ROL_SISTEMA = "Ets un assistent útil i respectuós. Respon en català amb claredat i exemples.";
 
-    // “Historial” com a cadena JSON
-    // Guardem el contingut de "messages" com text concatenat separat per comes.
-    
+    // Historial com a cadena JSON
     private static String historialJson = "{\"role\":\"system\",\"content\":" + escapeJson(ROL_SISTEMA) + "}";
-
     private static final int MAX_HIST_CHARS = 60_000;
 
     // Client HTTP
     private static final HttpClient client = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(30))
             .build();
-    private static final String SIST = null;
 
     public static void main(String[] args) {
         capcalera();
+
         if (API_KEY == null || API_KEY.isBlank()) {
             out(ERR, "No hi ha clau d'API definida. Edita API_KEY al fitxer per proves locals.");
             return;
@@ -52,33 +48,22 @@ public class XatbotOriolMarch {
         while (seguir) {
             System.out.print(USUARI + NEGRETA + "Tu> " + RESET);
             String entrada = sc.nextLine();
-            if (entrada == null) {
-                continue;
-            }
-            entrada = entrada.trim();
-            if (entrada.isEmpty()) {
-                continue;
-            }
+            if (entrada == null || entrada.trim().isEmpty()) continue;
 
             if (entrada.startsWith("/")) {
                 seguir = processarOrdre(entrada);
                 continue;
             }
 
-            // Afegim missatge d'usuari a l’historial JSON
             afegeixUser(entrada);
 
-            // Cridem al model amb tot el context
             String resposta = cridarOpenAI();
             if (resposta == null) {
                 out(ERR, "No s'ha pogut obtenir resposta del model.");
                 continue;
             }
 
-            // Afegim resposta del model a l’historial
             afegeixAssistant(resposta);
-
-            // Mostrem
             out(BOT, "Bot> " + resposta);
         }
 
@@ -86,86 +71,57 @@ public class XatbotOriolMarch {
         out(INFO, "Sessió finalitzada.");
     }
 
-    //  Ordres 
+    //  ORDRES 
 
     private static boolean processarOrdre(String in) {
         String low = in.toLowerCase();
 
-        if (low.equals("/sortir")) {
-            return false;
-        }
+        if (low.equals("/sortir")) return false;
 
         if (low.equals("/ajuda")) {
             out(SIST, "Ordres disponibles:");
-            out(SIST, "/ajuda               -> mostra aquesta ajuda");
-            out(SIST, "/model NOM           -> canvia el model (gpt-4.1 | gpt-4o | gpt-4o-mini | gpt-3.5-turbo)");
-            out(SIST, "/rol TEXT            -> canvia el rol del sistema");
-            out(SIST, "/temp VALOR          -> canvia la temperatura (0.0..2.0)");
-            out(SIST, "/neteja              -> esborra l'historial (manté la config actual)");
-            out(SIST, "/estat               -> mostra model/rol/temperatura actuals");
-            out(SIST, "/sortir              -> acaba la sessió");
+            out(SIST, "/ajuda   -> mostra aquesta ajuda");
+            out(SIST, "/model N -> canvia el model");
+            out(SIST, "/rol T   -> canvia el rol del sistema");
+            out(SIST, "/temp X  -> canvia la temperatura");
+            out(SIST, "/neteja  -> esborra l'historial");
+            out(SIST, "/estat   -> mostra la configuració actual");
+            out(SIST, "/sortir  -> surt del programa");
             return true;
         }
 
         if (low.startsWith("/model")) {
             String[] parts = in.split("\\s+", 2);
-            if (parts.length < 2) {
-                out(ERR, "Ús: /model gpt-4.1 | gpt-4o | gpt-4o-mini | gpt-3.5-turbo");
-                return true;
-            }
-            String nou = parts[1].trim();
-            if (nou.isEmpty()) {
-                out(ERR, "Introdueix un nom de model vàlid.");
-                return true;
-            }
-            MODEL = nou;
+            if (parts.length < 2) { out(ERR, "Ús: /model gpt-3.5-turbo"); return true; }
+            MODEL = parts[1].trim();
             out(INFO, "Model actual: " + MODEL);
             return true;
         }
 
         if (low.startsWith("/rol")) {
             String[] parts = in.split("\\s+", 2);
-            if (parts.length < 2) {
-                out(ERR, "Ús: /rol Text del rol del sistema");
-                return true;
-            }
-            String nouRol = parts[1].trim();
-            if (nouRol.isEmpty()) {
-                out(ERR, "El rol no pot ser buit.");
-                return true;
-            }
-            ROL_SISTEMA = nouRol;
-            // Reinicialitzem historial amb el nou system prompt
+            if (parts.length < 2) { out(ERR, "Ús: /rol text"); return true; }
+            ROL_SISTEMA = parts[1].trim();
             historialJson = "{\"role\":\"system\",\"content\":" + escapeJson(ROL_SISTEMA) + "}";
-            out(INFO, "Rol del sistema actualitzat i historial reiniciat.");
+            out(INFO, "Rol del sistema actualitzat.");
             return true;
         }
 
         if (low.startsWith("/temp")) {
             String[] parts = in.split("\\s+");
-            if (parts.length != 2) {
-                out(ERR, "Ús: /temp 0.0..2.0");
-                return true;
-            }
+            if (parts.length != 2) { out(ERR, "Ús: /temp 0.0..2.0"); return true; }
             try {
-                double t = Double.parseDouble(parts[1]);
-                if (t < 0.0) {
-                    t = 0.0;
-                }
-                if (t > 2.0) {
-                    t = 2.0;
-                }
-                TEMPERATURA = t;
+                TEMPERATURA = Double.parseDouble(parts[1]);
                 out(INFO, "Temperatura: " + TEMPERATURA);
             } catch (NumberFormatException e) {
-                out(ERR, "Valor no numèric. Exemple: /temp 0.7");
+                out(ERR, "Valor no vàlid.");
             }
             return true;
         }
 
         if (low.equals("/neteja")) {
             historialJson = "{\"role\":\"system\",\"content\":" + escapeJson(ROL_SISTEMA) + "}";
-            out(INFO, "Historial esborrat (es manté model/rol/temperatura).");
+            out(INFO, "Historial esborrat.");
             return true;
         }
 
@@ -184,11 +140,10 @@ public class XatbotOriolMarch {
         out(INFO, "Ordres: /ajuda /model /rol /temp /neteja /estat /sortir");
     }
 
-    // ====================== Crida a OpenAI ======================
+    // ======== CRIDA A L’API ========
 
     private static String cridarOpenAI() {
         try {
-            // Cos JSON complet per /v1/chat/completions amb l’historial acumulat
             String body = "{"
                     + "\"model\":\"" + MODEL + "\","
                     + "\"temperature\":" + TEMPERATURA + ","
@@ -197,7 +152,7 @@ public class XatbotOriolMarch {
 
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create("https://api.openai.com/v1/chat/completions"))
-                    .timeout(Duration.ofSeconds(60))
+                    .timeout(Duration.ofSeconds(45))
                     .header("Authorization", "Bearer " + API_KEY)
                     .header("Content-Type", "application/json")
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
@@ -210,22 +165,12 @@ public class XatbotOriolMarch {
                 String text = extreuContent(resp.body());
                 return text;
             } else {
-                if (code == 401) {
-                    out(ERR, "401 No autoritzat: clau d’API invàlida o faltant.");
-                } else if (code == 403) {
-                    out(ERR, "403 Prohibit: permisos insuficients per al model/endpoint.");
-                } else if (code == 429) {
-                    out(ERR, "429 Massa peticions: espera uns segons i torna-ho a provar.");
-                } else if (code >= 500) {
-                    out(ERR, "Error servidor OpenAI (" + code + ").");
-                } else {
-                    out(ERR, "Error HTTP (" + code + "): " + resp.body());
-                }
+                out(ERR, "Error HTTP " + code + ": " + resp.body());
                 return null;
             }
 
         } catch (java.io.IOException | InterruptedException e) {
-            out(ERR, "Error de xarxa/IO: " + e.getMessage());
+            out(ERR, "Error de xarxa: " + e.getMessage());
             return null;
         } catch (Exception ex) {
             out(ERR, "Error inesperat: " + ex.getMessage());
@@ -233,19 +178,18 @@ public class XatbotOriolMarch {
         }
     }
 
-    // ====================== Historial (sense arrays) ======================
+    //  HISTORIAL 
 
     private static void afegeixUser(String text) {
-        historialJson = historialJson + ",{\"role\":\"user\",\"content\":" + escapeJson(text) + "}";
+        historialJson += ",{\"role\":\"user\",\"content\":" + escapeJson(text) + "}";
         limitaTamanyHistorial();
     }
 
     private static void afegeixAssistant(String text) {
-        historialJson = historialJson + ",{\"role\":\"assistant\",\"content\":" + escapeJson(text) + "}";
+        historialJson += ",{\"role\":\"assistant\",\"content\":" + escapeJson(text) + "}";
         limitaTamanyHistorial();
     }
 
-    // Tall simple si el JSON creix massa (eliminem el prefix fins al primer missatge d'usuari)
     private static void limitaTamanyHistorial() {
         if (historialJson.length() > MAX_HIST_CHARS) {
             int idx = historialJson.indexOf(",{\"role\":\"user\"");
@@ -256,75 +200,47 @@ public class XatbotOriolMarch {
         }
     }
 
-    //  Utilitats JSON
+    //  JSON 
 
-    // Converteix text en una cadena JSON segura
     private static String escapeJson(String s) {
-        String result = "\"";
-        int i = 0;
-        while (i < s.length()) {
+        StringBuilder sb = new StringBuilder("\"");
+        for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (c == '"') {
-                result = result + "\\\"";
-            } else if (c == '\\') {
-                result = result + "\\\\";
-            } else if (c == '\n') {
-                result = result + "\\n";
-            } else if (c == '\r') {
-                result = result + "\\r";
-            } else if (c == '\t') {
-                result = result + "\\t";
-            } else {
-                result = result + c;
+            switch (c) {
+                case '"': sb.append("\\\""); break;
+                case '\\': sb.append("\\\\"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default: sb.append(c);
             }
-            i = i + 1;
         }
-        result = result + "\"";
-        return result;
+        sb.append("\"");
+        return sb.toString();
     }
 
-    // Extreu choices[0].message.content del JSON   
     private static String extreuContent(String json) {
         String marker = "\"content\":\"";
         int start = json.indexOf(marker);
-        if (start < 0) {
-            return "(sense contingut)";
-        }
-        start = start + marker.length();
-
-        String text = "";
+        if (start < 0) return "(sense contingut)";
+        start += marker.length();
+        StringBuilder sb = new StringBuilder();
         boolean escapant = false;
-
-        int i = start;
-        while (i < json.length()) {
+        for (int i = start; i < json.length(); i++) {
             char c = json.charAt(i);
             if (escapant) {
-                if (c == 'n') {
-                    text = text + '\n';
-                } else if (c == 'r') {
-                    text = text + '\r';
-                } else if (c == 't') {
-                    text = text + '\t';
-                } else if (c == '"') {
-                    text = text + '"';
-                } else if (c == '\\') {
-                    text = text + '\\';
-                } else {
-                    text = text + c;
-                }
+                if (c == 'n') sb.append('\n');
+                else sb.append(c);
                 escapant = false;
+            } else if (c == '\\') {
+                escapant = true;
+            } else if (c == '"') {
+                break;
             } else {
-                if (c == '\\') {
-                    escapant = true;
-                } else if (c == '"') {
-                    break;
-                } else {
-                    text = text + c;
-                }
+                sb.append(c);
             }
-            i = i + 1;
         }
-        return text;
+        return sb.toString();
     }
 
     private static void out(String color, String text) {
@@ -332,7 +248,8 @@ public class XatbotOriolMarch {
     }
 
     private static void capcalera() {
-        System.out.println("Oriol March Vernet - Xatbot");
-        System.out.println();
+        System.out.println("Oriol March Vernet");
+        System.out.println("XATBOT DE CONSOLA");
+        
     }
 }
